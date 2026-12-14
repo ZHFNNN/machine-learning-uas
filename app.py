@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 import torch
 from PIL import Image, ImageOps
+from preprocess import preprocess_letter
 
 CLASSES = ["Corrected", "Normal", "Reversal"]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +36,22 @@ if missing:
 file = st.file_uploader("Gambar huruf", type=["png", "jpg", "jpeg"])
 
 if file:
-    img = Image.open(file).convert("L")
-    if np.asarray(img).mean() > 127:  # dataset = huruf putih di latar hitam; latar terang dibalik
-        img = ImageOps.invert(img)
-    small = img.resize((28, 28))
-    x = torch.from_numpy(np.asarray(small, dtype=np.float32) / 255).view(1, 1, 28, 28)
+    img = Image.open(file)
+    mode = st.radio("Pra-pemrosesan", ["Otomatis (foto kertas: crop huruf)", "Lama (resize langsung)"], horizontal=True)
+    if mode.startswith("Otomatis"):
+        try:
+            arr = preprocess_letter(img)  # 28x28 float [0,1], putih di hitam
+        except ValueError:
+            st.error("Huruf tidak ditemukan di gambar. Coba foto lebih dekat dan kontras.")
+            st.stop()
+        small = Image.fromarray((arr * 255).astype(np.uint8))
+        x = torch.from_numpy(arr).view(1, 1, 28, 28)
+    else:
+        img = img.convert("L")
+        if np.asarray(img).mean() > 127:
+            img = ImageOps.invert(img)
+        small = img.resize((28, 28))
+        x = torch.from_numpy(np.asarray(small, dtype=np.float32) / 255).view(1, 1, 28, 28)
 
     probs = {}
     with torch.no_grad():
